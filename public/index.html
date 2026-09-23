@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#142c35" />
+    <meta name="description" content="云间练琴 Android 悬浮练琴工具下载与琴谱工坊。" />
+    <title>云间练琴</title>
+    <link rel="icon" type="image/png" href="/assets/favicon.png" />
+    <link rel="stylesheet" href="/styles.css?v=11" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <aside class="sidebar" aria-label="主导航">
+        <a class="brand" href="#download" aria-label="云间练琴首页">
+          <span class="brand-mark"><i data-lucide="music-2"></i></span>
+          <span><strong>云间练琴</strong><small>15 键练琴工具</small></span>
+        </a>
+
+        <nav class="nav-list">
+          <a class="nav-link active" href="#download" title="下载中心"><i data-lucide="download"></i><span>下载中心</span></a>
+          <a class="nav-link" href="#workshop" title="琴谱工坊"><i data-lucide="wand-sparkles"></i><span>琴谱工坊</span><b>即将推出</b></a>
+          <a class="nav-link" href="#library" title="曲谱库"><i data-lucide="library-big"></i><span>曲谱库</span></a>
+          <a class="nav-link" href="#updates" title="更新记录"><i data-lucide="history"></i><span>更新记录</span></a>
+          <a class="nav-link" href="#contact" title="联系交流"><i data-lucide="message-circle"></i><span>联系交流</span></a>
+        </nav>
+
+        <div class="sidebar-foot">
+          <span class="status-dot"></span>
+          <span>Android 版本在线</span>
+        </div>
+      </aside>
+
+      <main class="workspace">
+        <header class="topbar">
+          <div>
+            <h1>练琴工具台</h1>
+          </div>
+          <div class="topbar-meta"><i data-lucide="smartphone"></i><span>手机 / 平板</span></div>
+        </header>
+
+        <section id="download" class="download-layout section-anchor">
+          <div class="download-primary glass-panel">
+            <div class="panel-heading">
+              <div class="app-icon"><i data-lucide="piano"></i></div>
+              <div>
+                <h2>悬浮练琴助手</h2>
+              </div>
+              <span class="release-badge" id="release-status">测试版</span>
+            </div>
+
+            <div class="release-line">
+              <div><span>版本</span><strong id="release-version">v0.7.0</strong></div>
+              <div><span>系统</span><strong id="release-system">Android 8.0+</strong></div>
+              <div><span>安装包</span><strong id="release-size">1.2 MB</strong></div>
+            </div>
+
+            <a class="download-button" id="download-button" href="/api/download/android">
+              <i data-lucide="download"></i>
+              <span>下载 Android 安装包</span>
+              <small>APK</small>
+            </a>
+
+            <div class="checksum">
+              <i data-lucide="shield-check"></i>
+              <span>SHA-256</span>
+              <code id="release-sha">892CC228…0959A1</code>
+              <button type="button" id="copy-sha" title="复制校验值" aria-label="复制 SHA-256"><i data-lucide="copy"></i></button>
+            </div>
+          </div>
+
+          <div class="download-side">
+            <div class="metric glass-panel">
+              <i data-lucide="chart-no-axes-column-increasing"></i>
+              <span>累计下载</span>
+              <strong id="download-count">0</strong>
+            </div>
+            <div class="metric glass-panel">
+              <i data-lucide="calendar-check-2"></i>
+              <span>今日下载</span>
+              <strong id="today-count">0</strong>
+            </div>
+            <div class="compatibility glass-panel">
+              <div><i data-lucide="scan-line"></i><span>15 键高亮</span></div>
+              <div><i data-lucide="panel-top"></i><span>透明悬浮窗</span></div>
+              <div><i data-lucide="music"></i><span>178 首曲谱</span></div>
+              <div><i data-lucide="mouse-pointer-click"></i><span>触摸穿透</span></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="workshop" class="workshop section-anchor">
+          <div class="section-title">
+            <div><h2>琴谱工坊</h2></div>
+            <span class="roadmap-state"><span></span>开发中</span>
+          </div>
+          <div class="workshop-grid">
+            <article class="tool-row glass-panel">
+              <div class="tool-icon"><i data-lucide="file-music"></i></div>
+              <div><h3>MIDI / JSON 导入</h3><p>15 键映射 · 节拍量化 · 移调</p></div>
+              <span>第一阶段</span>
+            </article>
+            <article class="tool-row glass-panel">
+              <div class="tool-icon"><i data-lucide="audio-waveform"></i></div>
+              <div><h3>音频生成琴谱</h3><p>旋律提取 · 人工校正 · 在线试听</p></div>
+              <span>第二阶段</span>
+            </article>
+          </div>
+        </section>
+
+        <section id="library" class="library-section section-anchor">
+          <div class="section-title">
+            <div><h2>曲谱库</h2></div>
+          </div>
+          <div class="library-strip glass-panel">
+            <div><strong>178</strong><span>内置曲谱</span></div>
+            <div><strong>33</strong><span>单键入门谱</span></div>
+            <div><strong>0.5x</strong><span>最低练习速度</span></div>
+            <div><strong>15</strong><span>校准琴键</span></div>
+          </div>
+        </section>
+
+        <section id="updates" class="updates section-anchor">
+          <div class="section-title"><div><h2>当前版本</h2></div></div>
+          <div class="update-row glass-panel">
+            <time>v0.7.0</time>
+            <div><strong>玻璃悬浮控制器</strong><span>锁定后仅保留曲库、播放、关闭与进度条</span></div>
+            <span class="latest">最新</span>
+          </div>
+        </section>
+
+        <section id="contact" class="contact section-anchor">
+          <div class="section-title"><div><h2>联系交流</h2></div></div>
+          <div class="contact-panel glass-panel">
+            <div class="contact-copy">
+              <i data-lucide="message-circle"></i>
+              <div><h3>加入练琴交流群</h3><p>微信扫码加入群聊</p></div>
+            </div>
+            <img src="/assets/wechat-group.jpg" alt="邪修演奏家微信群二维码" />
+          </div>
+        </section>
+
+      </main>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="/vendor/lucide.min.js"></script>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>
