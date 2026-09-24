@@ -1,10 +1,10 @@
 export const release = {
   platform: "Android",
-  version: "0.8.0",
-  versionCode: 8,
-  fileName: "SkyPracticeOverlay-v0.8.0-debug.apk",
-  sha256: "8C01581326A97885CAB0814BCE6A4EF96DDB8B197526947B0ECD7CF12C3DE2A1",
+  version: "0.8.1",
+  versionCode: 9,
+  fileName: "SkyPracticeOverlay-v0.8.1-debug.apk",
+  sha256: "67BE3043D489D352E6E8680C22B4949FA34DAF21C49BFFF40E6BF3A8442ADDB5",
   minAndroid: "Android 8.0+",
   status: "测试版",
-  size: 1230239,
+  size: 1189058,
 } as const;
