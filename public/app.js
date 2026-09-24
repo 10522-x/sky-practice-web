@@ -7,6 +7,21 @@ const formatSize = (bytes) => {
 
 const compactSha = (value) => value ? `${value.slice(0, 8)}…${value.slice(-6)}` : "--";
 
+const formatUpdatedAt = (value) => {
+  if (!value) return "--";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(date).replaceAll("/", "-");
+};
+
 const showToast = (message) => {
   const toast = $("#toast");
   toast.textContent = message;
@@ -19,6 +34,7 @@ async function loadRelease() {
   if (!response.ok) throw new Error("release unavailable");
   const data = await response.json();
   $("#release-version").textContent = `v${data.version}`;
+  $("#release-updated-at").textContent = formatUpdatedAt(data.updatedAt);
   $("#release-system").textContent = data.minAndroid;
   $("#release-size").textContent = formatSize(data.size);
   $("#release-status").textContent = data.status;
