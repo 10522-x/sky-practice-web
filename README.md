@@ -16,7 +16,7 @@ npm run dev
 ## 数据与安装包
 
 - 下载记录：Netlify Database 中的 `download_events` 表（schema 见 `db/schema.ts`，迁移见 `netlify/database/migrations/`）
-- Android 安装包：`public/downloads/SkyPracticeOverlay-v0.8.1-debug.apk`
+- Android 安装包：`public/downloads/SkyPracticeOverlay-v0.9.0-debug.apk`
 - 版本信息：`shared/release.ts`
 - API 逻辑：`netlify/functions/`
 
