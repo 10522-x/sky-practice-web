@@ -1,0 +1,17 @@
+# Local dependencies and platform output
+**/node_modules/
+**/.netlify/
+**/data/
+**/output/
+android-overlay/.gradle/
+android-overlay/local.properties
+android-overlay/**/build/
+
+# Handoff and generated release material
+/build/
+/install/
+/runtime/
+/website-history.bundle
+/SHA256SUMS.txt
+
+# Keep website/public/downloads/*.apk tracked because Netlify deploys it.
