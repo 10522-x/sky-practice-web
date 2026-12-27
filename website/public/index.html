@@ -1,151 +1,629 @@
-<!doctype html>
-<html lang="zh-CN">
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#142c35" />
-    <meta name="description" content="云间练琴 Android 悬浮练琴工具下载与琴谱工坊。" />
-    <title>云间练琴</title>
-    <link rel="icon" type="image/png" href="/assets/favicon.png" />
-    <link rel="stylesheet" href="/styles.css?v=11" />
+    <title>云间练琴 · SkyPractice</title>
+    <meta name="description" content="云间练琴 SkyPractice：光遇练琴与导谱工作台。" />
+    <meta name="theme-color" content="#0d1117" />
+    <link rel="icon" type="image/png" href="./assets/favicon.png" />
+    <link rel="stylesheet" href="./styles.css?v=91" />
+    <script src="./vendor/lucide.min.js" defer></script>
+    <script type="module" src="./app.js"></script>
   </head>
   <body>
-    <div class="page-shell">
-      <aside class="sidebar" aria-label="主导航">
-        <a class="brand" href="#download" aria-label="云间练琴首页">
-          <span class="brand-mark"><i data-lucide="music-2"></i></span>
-          <span><strong>云间练琴</strong><small>15 键练琴工具</small></span>
-        </a>
+    <div class="studio-shell">
+      <!-- ==================== 48px FLAT TOPBAR ==================== -->
+      <header class="studio-topbar">
+        <div class="top-left">
+          <button class="ghost-icon dock-toggle-btn" id="toggle-left-dock" type="button" aria-pressed="true" title="左栏">
+            <i data-lucide="panel-left"></i>
+          </button>
 
-        <nav class="nav-list">
-          <a class="nav-link active" href="#download" title="下载中心"><i data-lucide="download"></i><span>下载中心</span></a>
-          <a class="nav-link" href="#workshop" title="琴谱工坊"><i data-lucide="wand-sparkles"></i><span>琴谱工坊</span><b>即将推出</b></a>
-          <a class="nav-link" href="#library" title="曲谱库"><i data-lucide="library-big"></i><span>曲谱库</span></a>
-          <a class="nav-link" href="#updates" title="更新记录"><i data-lucide="history"></i><span>更新记录</span></a>
-          <a class="nav-link" href="#contact" title="联系交流"><i data-lucide="message-circle"></i><span>联系交流</span></a>
-        </nav>
+          <span class="brand-wordmark">云间练琴</span>
 
-        <div class="sidebar-foot">
-          <span class="status-dot"></span>
-          <span>Android 版本在线</span>
+          <span class="v-divider" aria-hidden="true"></span>
+
+          <button class="ghost-btn inst-trigger" id="inst-gallery-btn" type="button" title="选择乐器">
+            <span class="top-inst-icon" id="top-inst-icon" aria-hidden="true"></span>
+            <span id="top-inst-name">经典钢琴</span>
+            <i data-lucide="chevron-down"></i>
+          </button>
+
+          <select class="bare-select pitch-select" id="top-transpose" aria-label="地图调性" title="地图调性"></select>
         </div>
-      </aside>
 
-      <main class="workspace">
-        <header class="topbar">
-          <div>
-            <h1>练琴工具台</h1>
-          </div>
-          <div class="topbar-meta"><i data-lucide="smartphone"></i><span>手机 / 平板</span></div>
-        </header>
+        <div class="top-center">
+          <button class="song-title-btn" id="top-song-meta-btn" type="button" title="编辑曲目信息">
+            <span id="top-song-title">未选曲</span>
+          </button>
+        </div>
 
-        <section id="download" class="download-layout section-anchor">
-          <div class="download-primary glass-panel">
-            <div class="panel-heading">
-              <div class="app-icon"><i data-lucide="piano"></i></div>
-              <div>
-                <h2>悬浮练琴助手</h2>
+        <div class="top-right">
+          <button class="ghost-btn download-trigger" id="open-download-btn" type="button" title="下载 Android 手机版与 Windows 电脑版客户端">
+            <i data-lucide="download"></i>
+            <span>下载客户端</span>
+          </button>
+
+          <button class="ghost-icon" id="theme-toggle-btn" type="button" title="切换明暗主题" aria-label="切换主题">
+            <span class="inline-icon" id="theme-toggle-icon"><i data-lucide="sun"></i></span>
+          </button>
+
+          <button class="ghost-icon dock-toggle-btn" id="toggle-right-dock" type="button" aria-pressed="true" title="右栏">
+            <i data-lucide="panel-right"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- ==================== 3-PANE FLAT WORKSPACE ==================== -->
+      <div class="studio-body" id="studio-body" data-mobile-tab="center">
+        <!-- ========== LEFT DOCK (268px): Flat Import + Song List ========== -->
+        <aside class="dock dock-left" id="dock-left" aria-label="导入与曲库">
+          <section class="dock-zone import-zone" id="left-dropzone">
+            <input id="left-file-input" type="file" accept=".mid,.midi,.json,.txt,.sky.json,.sky-pack.json" multiple hidden />
+            <textarea
+              id="left-import-input"
+              class="bare-textarea"
+              rows="4"
+              placeholder="粘贴简谱 / SPZ1，或拖入文件"
+              aria-label="粘贴简谱、SPZ1 或拖入文件"
+            ></textarea>
+
+            <div class="import-actions">
+              <label class="ghost-btn btn-xs" for="left-file-input" title="选择本地文件">
+                <i data-lucide="paperclip"></i><span>文件</span>
+              </label>
+              <button class="primary-btn btn-xs" id="left-parse-btn" type="button">导入</button>
+              <div class="demo-links">
+                <span>示例</span>
+                <button class="text-link" id="sample-xhs-btn" type="button">简谱</button>
+                <button class="text-link" id="sample-chord-btn" type="button">和弦</button>
+                <button class="text-link" id="sample-midi-btn" type="button">MIDI</button>
               </div>
-              <span class="release-badge" id="release-status">测试版</span>
             </div>
 
-            <div class="release-line">
-              <div><span>版本号</span><strong id="release-version">v0.9.0</strong></div>
-              <div><span>更新时间</span><strong id="release-updated-at">2026-10-08 11:41</strong></div>
-              <div><span>系统</span><strong id="release-system">Android 8.0+</strong></div>
-              <div><span>安装包</span><strong id="release-size">1.2 MB</strong></div>
+            <div class="inline-notice" id="left-import-status" hidden></div>
+          </section>
+
+          <section class="dock-zone library-zone">
+            <div class="zone-head">
+              <span class="zone-label">曲库 <em id="song-count-badge">0</em></span>
+              <div class="zone-tools">
+                <button class="ghost-icon sm" id="toggle-search-btn" type="button" title="搜索曲库" aria-label="搜索曲库">
+                  <i data-lucide="search"></i>
+                </button>
+                <button class="ghost-icon sm" id="export-pack-btn" type="button" title="导出曲包 .sky-pack.json" aria-label="导出曲包" disabled>
+                  <i data-lucide="package"></i>
+                </button>
+                <button class="ghost-icon sm" id="clear-library-btn" type="button" title="清空曲库" aria-label="清空曲库" disabled>
+                  <i data-lucide="trash-2"></i>
+                </button>
+              </div>
             </div>
 
-            <a class="download-button" id="download-button" href="/api/download/android">
-              <i data-lucide="download"></i>
-              <span>下载 Android 安装包</span>
-              <small>APK</small>
-            </a>
+            <input id="library-search-input" class="bare-input" type="search" placeholder="筛选曲名…" hidden />
 
-            <div class="checksum">
-              <i data-lucide="shield-check"></i>
-              <span>SHA-256</span>
-              <code id="release-sha">02604CAD…6D645F</code>
-              <button type="button" id="copy-sha" title="复制校验值" aria-label="复制 SHA-256"><i data-lucide="copy"></i></button>
+            <div class="song-list" id="song-list"></div>
+          </section>
+        </aside>
+
+        <!-- ========== CENTER WORKSPACE: Edge-to-Edge Sky Stage ========== -->
+        <main class="studio-center" id="studio-center">
+          <div class="center-bar">
+            <div class="mode-tabs" role="tablist" aria-label="视图">
+              <button class="mode-tab active" type="button" data-center-mode="keys" role="tab" aria-selected="true">琴键</button>
+              <button class="mode-tab" type="button" data-center-mode="waterfall" role="tab" aria-selected="false">瀑布流</button>
+              <button class="mode-tab" type="button" data-center-mode="sheet" role="tab" aria-selected="false">格谱</button>
+            </div>
+
+            <div class="center-bar-right">
+              <button class="ghost-btn btn-xs" id="center-sheet-style-btn" type="button" hidden>
+                <span id="center-sheet-style-label">简谱</span>
+              </button>
+              <span class="status-tag" id="stage-status-pill" hidden></span>
             </div>
           </div>
 
-          <div class="download-side">
-            <div class="metric glass-panel">
-              <i data-lucide="chart-no-axes-column-increasing"></i>
-              <span>累计下载</span>
-              <strong id="download-count">0</strong>
+          <div class="center-stage-area">
+            <div class="countdown-layer" id="countdown-overlay" hidden>3</div>
+
+            <!-- Mode 1 (DEFAULT): Edge-to-Edge Sky Backdrop + Huge Native 3x5 / 4x2 Keys + Slim Score Strip -->
+            <div class="center-pane sky-stage-pane" id="pane-keys">
+              <div class="sky-stage-surface">
+                <div class="key-stage-wrap">
+                  <div class="sky-tile-grid" id="key-grid" role="group" aria-label="光遇 3×5 琴键"></div>
+                </div>
+
+                <!-- Floating Score Strip: auto-hidden when no song is loaded -->
+                <div class="score-strip" id="score-strip" hidden>
+                  <div class="score-columns" id="score-columns" role="list" aria-label="简谱音符"></div>
+                  <button class="score-close-btn" id="score-strip-close" type="button" title="隐藏简谱" aria-label="隐藏简谱">
+                    <i data-lucide="x"></i>
+                  </button>
+                </div>
+              </div>
             </div>
-            <div class="metric glass-panel">
-              <i data-lucide="calendar-check-2"></i>
-              <span>今日下载</span>
-              <strong id="today-count">0</strong>
+
+            <!-- Mode 2: Waterfall + Keys -->
+            <div class="center-pane waterfall-pane" id="pane-waterfall" hidden>
+              <div class="waterfall-box">
+                <canvas id="waterfall-canvas" aria-label="瀑布流"></canvas>
+              </div>
+              <div class="waterfall-pad-dock">
+                <div class="sky-tile-grid compact" id="waterfall-pad" aria-label="对应琴键"></div>
+              </div>
             </div>
-            <div class="compatibility glass-panel">
-              <div><i data-lucide="scan-line"></i><span>15 键高亮</span></div>
-              <div><i data-lucide="panel-top"></i><span>透明悬浮窗</span></div>
-              <div><i data-lucide="music"></i><span>178 首曲谱</span></div>
-              <div><i data-lucide="mouse-pointer-click"></i><span>触摸穿透</span></div>
+
+            <!-- Mode 3: Interactive 5x3 SVG Sheet -->
+            <div class="center-pane sheet-pane" id="pane-sheet" hidden>
+              <div class="sheet-svg-scroll" id="center-sheet-host" aria-label="5×3 格谱"></div>
             </div>
           </div>
-        </section>
 
-        <section id="workshop" class="workshop section-anchor">
-          <div class="section-title">
-            <div><h2>琴谱工坊</h2></div>
-            <span class="roadmap-state"><span></span>开发中</span>
-          </div>
-          <div class="workshop-grid">
-            <article class="tool-row glass-panel">
-              <div class="tool-icon"><i data-lucide="file-music"></i></div>
-              <div><h3>MIDI / JSON 导入</h3><p>15 键映射 · 节拍量化 · 移调</p></div>
-              <span>第一阶段</span>
-            </article>
-            <article class="tool-row glass-panel">
-              <div class="tool-icon"><i data-lucide="audio-waveform"></i></div>
-              <div><h3>音频生成琴谱</h3><p>旋律提取 · 人工校正 · 在线试听</p></div>
-              <span>第二阶段</span>
-            </article>
-          </div>
-        </section>
-
-        <section id="library" class="library-section section-anchor">
-          <div class="section-title">
-            <div><h2>曲谱库</h2></div>
-          </div>
-          <div class="library-strip glass-panel">
-            <div><strong>178</strong><span>内置曲谱</span></div>
-            <div><strong>33</strong><span>单键入门谱</span></div>
-            <div><strong>0.5x</strong><span>最低练习速度</span></div>
-            <div><strong>15</strong><span>校准琴键</span></div>
-          </div>
-        </section>
-
-        <section id="updates" class="updates section-anchor">
-          <div class="section-title"><div><h2>当前版本</h2></div></div>
-          <div class="update-row glass-panel">
-            <time>v0.9.0</time>
-            <div><strong>曲库管理与导入</strong><span>支持导入 15 键曲谱、隐藏内置曲目、编辑和删除导入曲目</span></div>
-            <span class="latest">最新</span>
-          </div>
-        </section>
-
-        <section id="contact" class="contact section-anchor">
-          <div class="section-title"><div><h2>联系交流</h2></div></div>
-          <div class="contact-panel glass-panel">
-            <div class="contact-copy">
-              <i data-lucide="message-circle"></i>
-              <div><h3>加入练琴交流群</h3><p>微信扫码加入群聊</p></div>
+          <!-- Bottom 52px Flat Transport Strip -->
+          <footer class="transport-bar" id="transport-bar">
+            <div class="transport-play-group">
+              <button class="ghost-btn btn-xs step-btn" id="seek-back-btn" type="button" title="后退 1 秒">−1s</button>
+              <button class="play-btn" id="play-btn" type="button" title="播放 / 暂停（空格）" aria-label="播放或暂停">
+                <i data-lucide="play"></i>
+              </button>
+              <button class="ghost-btn btn-xs step-btn" id="seek-fwd-btn" type="button" title="前进 1 秒">+1s</button>
             </div>
-            <img src="/assets/wechat-group.jpg" alt="邪修演奏家微信群二维码" />
-          </div>
-        </section>
 
-      </main>
+            <div class="scrubber-group">
+              <input id="scrubber" class="studio-seekbar" type="range" min="0" max="1000" step="10" value="0" aria-label="播放进度" />
+              <time id="time-readout">00:00 / 00:00</time>
+            </div>
+
+            <div class="transport-actions">
+              <select class="bare-select" id="speed-select" aria-label="倍速">
+                <option value="0.25">0.25x</option>
+                <option value="0.5">0.5x</option>
+                <option value="0.75">0.75x</option>
+                <option value="1" selected>1.0x</option>
+                <option value="1.25">1.25x</option>
+                <option value="1.5">1.5x</option>
+              </select>
+
+              <button class="ghost-btn btn-xs toggle-btn" id="wait-toggle-btn" type="button" aria-pressed="false" title="弹对才走">
+                <i data-lucide="crosshair"></i><span class="hide-md">弹对才走</span>
+              </button>
+
+              <select class="bare-select" id="simplify-select" aria-label="难度">
+                <option value="full" selected>原谱</option>
+                <option value="two-hand">双指</option>
+                <option value="melody">单键</option>
+              </select>
+
+              <div class="popover-anchor">
+                <button class="ghost-btn btn-xs toggle-btn" id="more-popover-btn" type="button" aria-expanded="false" aria-controls="more-popover" title="设置">
+                  <i data-lucide="settings-2"></i><span class="hide-md">设置</span>
+                </button>
+                <div class="settings-popover" id="more-popover" hidden>
+                  <div class="pop-group">
+                    <label class="pop-check pop-check-toggle">
+                      <input type="checkbox" id="opt-show-prelight" />
+                      <span>下一音黄色预告</span>
+                      <em class="toggle-state" id="opt-prelight-state">关</em>
+                    </label>
+                    <label class="pop-check"><input type="checkbox" id="opt-show-score" checked /><span>简谱条</span></label>
+                    <label class="pop-check"><input type="checkbox" id="opt-countdown" /><span>3-2-1 倒计时</span></label>
+                    <label class="pop-check"><input type="checkbox" id="opt-reverb" checked /><span>遇境混响</span></label>
+                  </div>
+
+                  <div class="pop-group">
+                    <div class="pop-row-head"><span>A-B 循环</span><em id="loop-status-text">关</em></div>
+                    <div class="pop-tri">
+                      <button class="ghost-btn btn-xs" id="loop-a-btn" type="button">设 A</button>
+                      <button class="ghost-btn btn-xs" id="loop-b-btn" type="button">设 B</button>
+                      <button class="ghost-btn btn-xs" id="loop-clear-btn" type="button">清除</button>
+                    </div>
+                  </div>
+
+                  <div class="pop-group">
+                    <label class="pop-field">
+                      <span>叠音</span>
+                      <select id="opt-layer-select"><option value="none">关</option></select>
+                    </label>
+                    <label class="pop-field">
+                      <span>键面</span>
+                      <select id="opt-label-style">
+                        <option value="solfege" selected>简谱 1~7•</option>
+                        <option value="numbers">数字 1~15</option>
+                        <option value="grid">网格 A1~C5</option>
+                        <option value="pc-sky">YUIOP</option>
+                        <option value="pc-qwert">QWERT</option>
+                        <option value="minimal">无字</option>
+                      </select>
+                    </label>
+                    <label class="pop-field">
+                      <span>键盘</span>
+                      <select id="opt-pc-layout">
+                        <option value="pc-sky" selected>YUIOP</option>
+                        <option value="pc-qwert">QWERT</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div class="pop-group">
+                    <div class="pop-tri">
+                      <button class="ghost-btn btn-xs" id="opt-record-btn" type="button"><i data-lucide="circle"></i><span>弹录</span></button>
+                      <button class="ghost-btn btn-xs" id="opt-quantize-btn" type="button">量化</button>
+                      <button class="ghost-btn btn-xs" id="opt-reset-btn" type="button">复位</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </footer>
+        </main>
+
+        <!-- ========== RIGHT DOCK (272px): Flat Transfer + Polish + Export ========== -->
+        <aside class="dock dock-right" id="dock-right" aria-label="传手机与微调">
+          <!-- Zone 1: Live Offline SPZ1 QR -->
+          <section class="dock-zone">
+            <div class="zone-head">
+              <span class="zone-label">传手机</span>
+              <div class="inline-tabs">
+                <button class="inline-tab active" id="dock-qr-spz-tab" type="button">SPZ1</button>
+                <button class="inline-tab" id="dock-qr-card-tab" type="button">明信片</button>
+              </div>
+            </div>
+
+            <div class="qr-empty" id="dock-qr-empty">
+              <i data-lucide="qr-code"></i>
+              <span>选曲后生成</span>
+            </div>
+
+            <div class="qr-live" id="dock-qr-live" hidden>
+              <div class="qr-surface" id="dock-qr-frame"></div>
+
+              <div class="transfer-actions">
+                <button class="primary-btn btn-xs" id="dock-copy-spz" type="button">复制码</button>
+                <button class="ghost-btn btn-xs" id="dock-export-json" type="button">.sky.json</button>
+                <a class="ghost-btn btn-xs" id="dock-deeplink" href="#">直达</a>
+                <button class="ghost-btn btn-xs" id="dock-copy-postcard" type="button">明信片</button>
+              </div>
+
+              <div class="note-drawer" id="dock-note-box" hidden>
+                <input id="share-note" class="bare-input" maxlength="100" placeholder="寄语（可选）" />
+                <input id="share-by" class="bare-input" maxlength="32" placeholder="署名（可选）" />
+              </div>
+            </div>
+          </section>
+
+          <!-- Zone 2: Flat Quick Polish -->
+          <section class="dock-zone">
+            <div class="zone-head">
+              <span class="zone-label">微调</span>
+            </div>
+
+            <div class="flat-action-grid">
+              <button class="flat-btn highlight-gold" id="dock-pitch-btn" type="button" hidden>
+                <i data-lucide="arrow-up-down"></i><span>换读法</span>
+              </button>
+              <button class="flat-btn highlight-accent" id="dock-midi-btn" type="button" hidden>
+                <i data-lucide="sliders-horizontal"></i><span>MIDI 调性</span>
+              </button>
+              <button class="flat-btn" id="dock-tap-btn" type="button" disabled>
+                <i data-lucide="hand"></i><span>打拍子</span>
+              </button>
+              <button class="flat-btn" id="dock-text-edit-btn" type="button" disabled>
+                <i data-lucide="file-text"></i><span>改简谱</span>
+              </button>
+              <button class="flat-btn" id="dock-trim-btn" type="button" disabled>
+                <i data-lucide="scissors"></i><span>去空白</span>
+              </button>
+              <button class="flat-btn" id="dock-melody-btn" type="button" disabled>
+                <i data-lucide="sparkles"></i><span>单键化</span>
+              </button>
+              <button class="flat-btn" id="dock-oct-down-btn" type="button" disabled>
+                <i data-lucide="arrow-down"></i><span>降八度</span>
+              </button>
+              <button class="flat-btn" id="dock-oct-up-btn" type="button" disabled>
+                <i data-lucide="arrow-up"></i><span>升八度</span>
+              </button>
+              <button class="flat-btn" id="dock-arp-btn" type="button" disabled>
+                <i data-lucide="git-branch"></i><span>柔琶音</span>
+              </button>
+              <button class="flat-btn" id="dock-undo-btn" type="button" disabled>
+                <i data-lucide="undo-2"></i><span>撤销</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Zone 3: Flat Export -->
+          <section class="dock-zone">
+            <div class="zone-head">
+              <span class="zone-label">导出</span>
+            </div>
+            <div class="flat-action-grid">
+              <button class="flat-btn" id="dock-sheet-png" type="button" disabled>
+                <i data-lucide="image"></i><span>简谱图 PNG</span>
+              </button>
+              <button class="flat-btn" id="dock-video-btn" type="button" disabled>
+                <i data-lucide="video"></i><span>教学视频</span>
+              </button>
+            </div>
+          </section>
+        </aside>
+      </div>
+
+      <!-- Mobile 3-Tab Bottom Bar (<960px) -->
+      <nav class="mobile-nav" aria-label="视图切换">
+        <button class="mobile-nav-btn" type="button" data-mobile-tab="left">
+          <i data-lucide="upload"></i><span>导入</span>
+        </button>
+        <button class="mobile-nav-btn active" type="button" data-mobile-tab="center">
+          <i data-lucide="grid-3x3"></i><span>弹奏</span>
+        </button>
+        <button class="mobile-nav-btn" type="button" data-mobile-tab="right">
+          <i data-lucide="qr-code"></i><span>传手机</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- ==================== MODAL: Flat 23-Instrument Gallery ==================== -->
+    <div class="modal-backdrop" id="instrument-modal" hidden>
+      <div class="modal-surface inst-modal">
+        <div class="modal-head">
+          <h3>光遇乐器馆</h3>
+          <div class="head-tools">
+            <button class="ghost-btn btn-xs" id="inst-mute-btn" type="button">
+              <i data-lucide="volume-x"></i><span>静音</span>
+            </button>
+            <button class="ghost-icon" id="inst-close-btn" type="button" aria-label="关闭"><i data-lucide="x"></i></button>
+          </div>
+        </div>
+
+        <div class="inst-tabs" id="inst-category-tabs" role="tablist"></div>
+        <div class="inst-grid" id="inst-grid"></div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: Flat Download Client (Android + Windows) ==================== -->
+    <div class="modal-backdrop" id="download-modal" hidden>
+      <div class="modal-surface modal-lg">
+        <div class="modal-head">
+          <h3>下载客户端</h3>
+          <button class="ghost-icon" id="download-close-btn" type="button" aria-label="关闭"><i data-lucide="x"></i></button>
+        </div>
+
+        <div class="dl-sections">
+          <!-- Section 1: Android -->
+          <section class="dl-section">
+            <div class="dl-sec-head">
+              <div class="head-inline">
+                <i data-lucide="smartphone"></i>
+                <strong>Android 手机 / 平板版</strong>
+                <span class="dl-ver" id="release-version">v0.10.0</span>
+                <span class="status-tag subtle" id="release-status">测试版</span>
+              </div>
+              <div class="dl-stats-inline">
+                <span>累计 <strong id="download-count">--</strong></span>
+                <span>今日 <strong id="today-count">--</strong></span>
+              </div>
+            </div>
+
+            <div class="dl-meta-line">
+              <span id="release-system">Android 8.0+</span>
+              <span>·</span>
+              <span id="release-size">1.3 MB</span>
+              <span>·</span>
+              <span id="release-updated-at">2026-12-27 12:41</span>
+            </div>
+
+            <div class="dl-action-row">
+              <a class="primary-btn dl-cta-btn" id="download-button" href="./downloads/SkyPracticeOverlay-v0.10.0-debug.apk">
+                <i data-lucide="download"></i><span>下载 Android APK</span>
+              </a>
+              <div class="sha-inline">
+                <span>SHA-256</span>
+                <code id="release-sha">B23DDFBC…6F6D78</code>
+                <button class="ghost-icon sm" id="copy-sha" type="button" title="复制 Android SHA-256" aria-label="复制 Android 校验值">
+                  <i data-lucide="copy"></i>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Section 2: Windows PC -->
+          <section class="dl-section">
+            <div class="dl-sec-head">
+              <div class="head-inline">
+                <i data-lucide="monitor"></i>
+                <strong>Windows 电脑版</strong>
+                <span class="dl-ver" id="windows-version">v0.2.0-preview</span>
+                <span class="status-tag" id="windows-status">预览版</span>
+              </div>
+            </div>
+
+            <div class="dl-meta-line">
+              <span id="windows-system">Windows 10/11</span>
+              <span>·</span>
+              <span id="windows-size">319 KB</span>
+              <span>·</span>
+              <span id="windows-updated-at">2026-12-27 12:41</span>
+            </div>
+
+            <div class="dl-action-row">
+              <a class="primary-btn dl-cta-btn" id="download-windows-button" href="./downloads/SkyPractice-Windows-v0.2.0-preview.zip">
+                <i data-lucide="download"></i><span>下载 Windows 电脑版 (.zip)</span>
+              </a>
+              <div class="sha-inline">
+                <span>SHA-256</span>
+                <code id="windows-sha">A3203894…25C081</code>
+                <button class="ghost-icon sm" id="copy-windows-sha" type="button" title="复制 Windows SHA-256" aria-label="复制 Windows 校验值">
+                  <i data-lucide="copy"></i>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Section 3: WeChat Group QR -->
+          <section class="dl-section dl-qr-strip">
+            <img class="wechat-qr" src="./assets/wechat-group.jpg" alt="云间练琴交流群微信二维码" loading="lazy" />
+            <div class="dl-qr-info">
+              <strong>交流群</strong>
+              <span>扫码加入云间练琴微信群</span>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: Bidirectional Sheet Text & SVG Editor ==================== -->
+    <div class="modal-backdrop" id="sheet-edit-modal" hidden>
+      <div class="modal-surface modal-xl">
+        <div class="modal-head">
+          <div class="head-inline">
+            <h3>简谱微调</h3>
+            <span class="muted-meta" id="sheet-edit-badge"></span>
+          </div>
+          <div class="head-tools">
+            <button class="ghost-btn btn-xs" id="sheet-modal-pitch-btn" type="button">换读法</button>
+            <button class="ghost-btn btn-xs" id="sheet-modal-style-btn" type="button">
+              <span id="sheet-modal-style-label">简谱</span>
+            </button>
+            <button class="ghost-icon" id="sheet-edit-close" type="button" aria-label="关闭"><i data-lucide="x"></i></button>
+          </div>
+        </div>
+
+        <div class="sheet-modal-split">
+          <textarea id="sheet-modal-editor" spellcheck="false" aria-label="文字简谱"></textarea>
+          <div class="sheet-modal-preview" id="sheet-modal-svg"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: Song Metadata ==================== -->
+    <div class="modal-backdrop" id="meta-modal" hidden>
+      <div class="modal-surface modal-sm">
+        <div class="modal-head">
+          <h3>曲目信息</h3>
+          <button class="ghost-icon" id="meta-close-btn" type="button" aria-label="关闭"><i data-lucide="x"></i></button>
+        </div>
+        <label class="field"><span>曲名</span><input id="meta-edit-title" class="bare-input" maxlength="80" placeholder="曲名" /></label>
+        <label class="field"><span>作者</span><input id="meta-edit-author" class="bare-input" maxlength="80" placeholder="未注明" /></label>
+        <label class="field"><span>BPM</span><input id="meta-edit-bpm" class="bare-input" type="number" min="20" max="300" placeholder="96" /></label>
+        <button class="primary-btn full-btn" id="meta-done-btn" type="button">确定</button>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: MIDI Track & 12-Key Arranger ==================== -->
+    <div class="modal-backdrop" id="midi-modal" hidden>
+      <div class="modal-surface modal-md">
+        <div class="modal-head">
+          <div class="head-inline">
+            <h3>MIDI 编配</h3>
+            <span class="health-pill green" id="midi-health-badge">--</span>
+          </div>
+          <div class="head-tools">
+            <button class="ghost-btn btn-xs" id="midi-preview-btn" type="button"><i data-lucide="play"></i><span>试听</span></button>
+            <button class="ghost-icon" id="midi-close-btn" type="button" aria-label="关闭"><i data-lucide="x"></i></button>
+          </div>
+        </div>
+
+        <div class="modal-block">
+          <span class="zone-label">音轨</span>
+          <div class="chip-wrap" id="midi-track-list"></div>
+        </div>
+        <div class="modal-block">
+          <span class="zone-label">移调</span>
+          <div class="chip-wrap" id="midi-rec-list"></div>
+        </div>
+        <div class="modal-block">
+          <span class="zone-label">档位</span>
+          <div class="tier-grid">
+            <button class="tier-btn" id="midi-tier-melody" type="button" data-midi-tier="melody">
+              <strong>单键</strong><small id="midi-tier-melody-cnt">--</small>
+            </button>
+            <button class="tier-btn active" id="midi-tier-twohand" type="button" data-midi-tier="two-hand">
+              <strong>双指</strong><small id="midi-tier-twohand-cnt">--</small>
+            </button>
+            <button class="tier-btn" id="midi-tier-full" type="button" data-midi-tier="full">
+              <strong>原谱</strong><small id="midi-tier-full-cnt">--</small>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: Tap-to-Sync ==================== -->
+    <div class="modal-backdrop" id="tap-modal" hidden>
+      <div class="modal-surface modal-md">
+        <div class="modal-head">
+          <div class="head-inline">
+            <h3>打拍子</h3>
+            <span class="muted-meta" id="tap-progress"></span>
+          </div>
+          <button class="ghost-icon" id="tap-close-btn" type="button" aria-label="关闭"><i data-lucide="x"></i></button>
+        </div>
+
+        <div class="tap-tokens" id="tap-tokens"></div>
+
+        <button class="tap-giant-btn" id="tap-hit-btn" type="button">
+          <i data-lucide="hand"></i><span>敲下一拍（空格）</span>
+        </button>
+
+        <div class="tap-foot">
+          <div class="chip-wrap">
+            <button class="ghost-btn btn-xs" id="tap-undo-btn" type="button">撤回</button>
+            <button class="ghost-btn btn-xs" id="tap-restart-btn" type="button">重打</button>
+          </div>
+          <div class="chip-wrap">
+            <button class="ghost-btn btn-xs" id="tap-cancel-btn" type="button">取消</button>
+            <button class="primary-btn btn-xs" id="tap-apply-btn" type="button">应用</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: Playable Music Postcard (#s=SPZ1...) ==================== -->
+    <div class="modal-backdrop" id="postcard-modal" hidden>
+      <div class="modal-surface modal-md">
+        <div class="modal-head">
+          <div class="head-inline">
+            <h3 id="postcard-title">音乐明信片</h3>
+            <span class="muted-meta" id="postcard-meta"></span>
+          </div>
+          <button class="ghost-icon" id="postcard-close-btn" type="button" aria-label="关闭"><i data-lucide="x"></i></button>
+        </div>
+        <p class="postcard-whisper" id="postcard-whisper" hidden></p>
+        <div class="postcard-bar">
+          <button class="primary-btn btn-xs" id="postcard-play-btn" type="button"><i data-lucide="play"></i><span>播放</span></button>
+          <button class="ghost-btn btn-xs toggle-btn" id="postcard-wait-btn" type="button" aria-pressed="false">弹对才走</button>
+          <select class="bare-select" id="postcard-inst-select" aria-label="音色"></select>
+          <span class="status-tag" id="postcard-wait-hud" hidden></span>
+        </div>
+        <div class="postcard-stage">
+          <canvas id="postcard-canvas" height="170"></canvas>
+          <div class="sky-tile-grid compact" id="postcard-pad"></div>
+        </div>
+        <div class="postcard-foot">
+          <button class="primary-btn btn-xs" id="postcard-import-btn" type="button">导入曲库</button>
+          <button class="ghost-btn btn-xs" id="postcard-achieve-btn" type="button">成就卡</button>
+          <button class="ghost-btn btn-xs" id="postcard-close-secondary" type="button">关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: Clean 9:16 Recording Stage ==================== -->
+    <div class="stage-backdrop" id="stage-modal" hidden>
+      <div class="stage-frame">
+        <div class="stage-topbar" id="stage-topbar">
+          <strong id="stage-song-title">录屏台</strong>
+          <div class="chip-wrap">
+            <button class="primary-btn btn-xs" id="stage-play-btn" type="button">开始</button>
+            <button class="ghost-btn btn-xs" id="stage-restart-btn" type="button">重播</button>
+            <button class="ghost-btn btn-xs" id="stage-close-btn" type="button">退出</button>
+          </div>
+        </div>
+        <canvas id="stage-canvas"></canvas>
+        <div class="sky-tile-grid compact" id="stage-pad"></div>
+      </div>
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="/vendor/lucide.min.js"></script>
-    <script src="/app.js" type="module"></script>
   </body>
 </html>

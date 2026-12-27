@@ -9,7 +9,19 @@ data class PracticeSong(
     val attribution: String,
     val events: List<NoteEvent>,
     val imported: Boolean = false
-)
+) {
+    val isSingleNoteOnly: Boolean
+        get() = events.all { it.keys.size == 1 }
+
+    val difficultyStars: Int
+        get() = SongImportParser.difficultyStars(events)
+
+    val difficultyLabel: String
+        get() = SongImportParser.difficultyStarString(events)
+
+    val durationSec: Int
+        get() = ((events.maxOfOrNull { it.timeMs + it.durationMs } ?: 0.0) / 1000.0).toInt().coerceAtLeast(1)
+}
 
 object SongCatalog {
     fun load(context: Context): List<PracticeSong> {

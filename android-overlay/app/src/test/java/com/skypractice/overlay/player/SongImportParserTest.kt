@@ -29,6 +29,28 @@ class SongImportParserTest {
     }
 
     @Test
+    fun importsSkyPracticeSongAndPack() {
+        val single = SongImportParser.parse(
+            """{"format":"skypractice-song","version":1,"song":{"title":"单曲","author":"甲","events":[[0,200,4]]}}""",
+            "fallback"
+        ).single()
+        val pack = SongImportParser.parse(
+            """{"format":"skypractice-pack","version":1,"songs":[{"title":"包内曲","events":[[0,200,7]]}]}""",
+            "fallback"
+        ).single()
+        assertEquals("单曲", single.title)
+        assertEquals(setOf(7), pack.events.single().keys)
+    }
+
+    @Test
+    fun mergesEventsAtTheSameTime() {
+        val song = SongImportParser.parse("""{"events":[[0,100,1],[0,200,2]]}""", "曲目").single()
+        assertEquals(1, song.events.size)
+        assertEquals(setOf(1, 2), song.events.single().keys)
+        assertEquals(200.0, song.events.single().durationMs, 0.0)
+    }
+
+    @Test
     fun rejectsKeysOutsideFifteenKeyLayout() {
         val input = """{"name":"越界","songNotes":[{"time":0,"key":"Key15"}]}"""
         val error = runCatching { SongImportParser.parse(input, "fallback") }.exceptionOrNull()
@@ -37,9 +59,19 @@ class SongImportParserTest {
     }
 
     @Test
+    fun rejectsEncryptedTracksWithExportGuidance() {
+        val input = """{"title":"加密曲谱","tracks":"eyJpdiI6Ii4uLiJ9"}"""
+        val error = runCatching { SongImportParser.parse(input, "fallback") }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(error?.message.orEmpty().contains("tracks 是加密数据"))
+        assertTrue(error?.message.orEmpty().contains("SkyStudio JSON/TXT"))
+    }
+
+    @Test
     fun differentNotesHaveDifferentIds() {
         val first = SongImportParser.parse("""{"events":[[0,200,1]]}""", "曲目").single()
         val second = SongImportParser.parse("""{"events":[[0,200,2]]}""", "曲目").single()
         assertNotEquals(first.id, second.id)
     }
+
 }

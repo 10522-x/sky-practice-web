@@ -13,16 +13,19 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.os.SystemClock
 import android.provider.Settings
+import android.view.Choreographer
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import com.skypractice.overlay.MainActivity
 import com.skypractice.overlay.R
 import com.skypractice.overlay.SongManagerActivity
+import com.skypractice.overlay.player.DifficultyMode
 import com.skypractice.overlay.player.PlaybackEngine
 import com.skypractice.overlay.player.PracticeSong
+import com.skypractice.overlay.player.SkyAudioSynth
+import com.skypractice.overlay.player.SkyInstrument
 import com.skypractice.overlay.player.SongRepository
 import kotlin.math.max
 import kotlin.math.min
@@ -33,14 +36,18 @@ class OverlayService : Service() {
         const val ACTION_STOP = "com.skypractice.overlay.STOP"
         const val ACTION_SUSPEND_TOOLS = "com.skypractice.overlay.SUSPEND_TOOLS"
         const val ACTION_RESUME_TOOLS = "com.skypractice.overlay.RESUME_TOOLS"
+        const val EXTRA_SONG_ID = "song_id"
         private const val CHANNEL_ID = "practice_overlay"
         private const val NOTIFICATION_ID = 1107
+        private const val OVERLAY_PRELIGHT_MS = 650.0
     }
 
     private lateinit var windowManager: WindowManager
     private lateinit var songs: List<PracticeSong>
     private lateinit var engine: PlaybackEngine
     private lateinit var songRepository: SongRepository
+    private lateinit var audioSynth: SkyAudioSynth
+
     private var currentSongId: String? = null
     private val handler = Handler(Looper.getMainLooper())
     private val preferences by lazy { getSharedPreferences("overlay_layout", MODE_PRIVATE) }
@@ -53,24 +60,54 @@ class OverlayService : Service() {
     private var scoreParams: WindowManager.LayoutParams? = null
     private var controlParams: WindowManager.LayoutParams? = null
     private var songPickerParams: WindowManager.LayoutParams? = null
+
     private var calibrating = true
     private var scoreVisible = true
     private var scoreAttached = false
-    private var controlExpanded = true
+    private var controlEditorExpanded = true
+    private var controlDrawerOpen = false
     private var controlLarge = false
     private var managerActive = false
-    private var lastTickNs = 0L
 
-    private val ticker = object : Runnable {
-        override fun run() {
-            val now = SystemClock.elapsedRealtimeNanos()
-            val deltaMs = if (lastTickNs == 0L) 0.0 else (now - lastTickNs) / 1_000_000.0
-            lastTickNs = now
-            val frame = engine.advance(deltaMs)
-            keyView?.setHighlights(frame.activeKeys, frame.upcomingKeys)
-            scoreView?.render(frame)
-            controlView?.render(frame, calibrating)
-            handler.postDelayed(this, 16L)
+    // Cozy customization state (persisted across restarts & configuration changes)
+    private var visualMode = VisualMode.APPROACH
+    private var skin = OverlaySkin.STARLIGHT
+    private var labelMode = KeyLabelMode.SOLFEGE
+    private var instrument = SkyInstrument.OFF
+    private var transpose = 0
+    private var countdownEnabled = false
+    private var showPrelight = false
+    private var difficultyMode = DifficultyMode.FULL
+
+    // Choreographer frame ticker — STOPS completely when paused & no countdown (zero idle CPU/battery!)
+    private var tickerRunning = false
+    private var lastFrameTimeNanos = 0L
+    private var lastCountdownBeat = 0
+
+    private val frameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!tickerRunning) return
+            val deltaMs = if (lastFrameTimeNanos == 0L) 0.0 else (frameTimeNanos - lastFrameTimeNanos) / 1_000_000.0
+            lastFrameTimeNanos = frameTimeNanos
+
+            val frame = engine.advance(deltaMs.coerceAtMost(100.0))
+            if (frame.countdownBeat != lastCountdownBeat) {
+                if (frame.countdownBeat > 0) {
+                    audioSynth.playMetronome(accent = frame.countdownBeat == 1)
+                }
+                lastCountdownBeat = frame.countdownBeat
+            }
+            if (frame.triggeredKeys.isNotEmpty()) {
+                audioSynth.playKeys(frame.triggeredKeys)
+            }
+            renderFrameToViews(frame)
+
+            if (engine.playing || engine.countdownRemainingMs > 0.0) {
+                Choreographer.getInstance().postFrameCallback(this)
+            } else {
+                tickerRunning = false
+                lastFrameTimeNanos = 0L
+            }
         }
     }
 
@@ -79,7 +116,9 @@ class OverlayService : Service() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         songRepository = SongRepository(this)
         songs = songRepository.visibleSongs()
-        engine = PlaybackEngine(songs.firstOrNull()?.events.orEmpty())
+        loadSavedSettings()
+        audioSynth = SkyAudioSynth(initialInstrument = instrument, initialTranspose = transpose)
+        engine = createEngine(songs.firstOrNull()?.events.orEmpty())
         createNotificationChannel()
     }
 
@@ -90,6 +129,7 @@ class OverlayService : Service() {
         }
         if (intent?.action == ACTION_SUSPEND_TOOLS) {
             managerActive = true
+            pausePlayback()
             setToolsVisible(false)
             return START_STICKY
         }
@@ -104,13 +144,25 @@ class OverlayService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+
+        val requestedSongId = intent?.getStringExtra(EXTRA_SONG_ID)
+        if (requestedSongId != null) {
+            songs = songRepository.visibleSongs()
+            if (songs.any { it.id == requestedSongId }) {
+                preferences.edit().putString("selected_song_id", requestedSongId).remove("selected_song").apply()
+            }
+        }
+
         if (keyView == null) {
             calibrating = true
-            createWindows()
-            lastTickNs = 0L
-            handler.post(ticker)
+            createWindows(preservePlayback = false)
+            renderCurrentFrame()
         } else {
-            setCalibration(true)
+            if (requestedSongId != null) {
+                selectSong(requestedSongId)
+            } else {
+                setCalibration(true)
+            }
         }
         return START_STICKY
     }
@@ -118,13 +170,29 @@ class OverlayService : Service() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (keyView != null) {
+            // Preserve full playback + loop + customization state across screen rotation!
+            val savedPos = engine.positionMs
+            val savedSpeed = engine.speed
+            val savedPlaying = engine.playing
+            val savedDiff = engine.difficultyMode
+            val savedLoopA = engine.loopStartMs
+            val savedLoopB = engine.loopEndMs
+            val savedDrawer = controlView?.isDrawerOpen() ?: controlDrawerOpen
+
+            stopTicker()
             removeWindows()
-            createWindows()
+            controlDrawerOpen = savedDrawer
+            createWindows(preservePlayback = true)
+            engine.restoreState(savedPos, savedSpeed, savedPlaying, savedDiff, savedLoopA, savedLoopB)
+            scoreView?.setSong(engine.events, currentSong()?.title ?: "暂无曲目")
+            renderCurrentFrame()
+            if (savedPlaying) startTicker()
         }
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(ticker)
+        stopTicker()
+        audioSynth.release()
         removeWindows()
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
@@ -132,27 +200,128 @@ class OverlayService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun createWindows() {
+    private fun startTicker() {
+        if (tickerRunning) return
+        tickerRunning = true
+        lastFrameTimeNanos = 0L
+        lastCountdownBeat = 0
+        Choreographer.getInstance().postFrameCallback(frameCallback)
+    }
+
+    private fun stopTicker() {
+        if (!tickerRunning) return
+        tickerRunning = false
+        lastFrameTimeNanos = 0L
+        Choreographer.getInstance().removeFrameCallback(frameCallback)
+    }
+
+    private fun pausePlayback() {
+        engine.pause()
+        stopTicker()
+        renderCurrentFrame()
+    }
+
+    private fun renderCurrentFrame() {
+        renderFrameToViews(engine.frame())
+    }
+
+    private fun renderFrameToViews(frame: com.skypractice.overlay.player.PlaybackFrame) {
+        val waterfall = if (visualMode == VisualMode.WATERFALL) {
+            engine.eventsInWindow(frame.positionMs - 300.0, frame.positionMs + KeyGuideView.WATERFALL_LOOKAHEAD_MS)
+        } else {
+            emptyList()
+        }
+        val guideFrame = if (showPrelight) {
+            frame
+        } else {
+            frame.copy(upcomingKeys = emptySet(), upcomingWithProgress = emptyMap())
+        }
+        keyView?.render(guideFrame, waterfall, engine.countdownDurationMs)
+        scoreView?.render(frame)
+        controlView?.render(frame, calibrating)
+    }
+
+    private fun createEngine(events: List<com.skypractice.overlay.player.NoteEvent>): PlaybackEngine {
+        return PlaybackEngine(events, prelightMs = OVERLAY_PRELIGHT_MS).apply {
+            countdownEnabled = this@OverlayService.countdownEnabled
+            setDifficultyMode(this@OverlayService.difficultyMode)
+        }
+    }
+
+    private fun currentSong(): PracticeSong? = songs.firstOrNull { it.id == currentSongId } ?: songs.firstOrNull()
+
+    private fun loadSavedSettings() {
+        visualMode = runCatching { VisualMode.valueOf(preferences.getString("visual_mode", VisualMode.APPROACH.name)!!) }
+            .getOrDefault(VisualMode.APPROACH)
+        skin = runCatching { OverlaySkin.valueOf(preferences.getString("skin", OverlaySkin.STARLIGHT.name)!!) }
+            .getOrDefault(OverlaySkin.STARLIGHT)
+        labelMode = runCatching { KeyLabelMode.valueOf(preferences.getString("label_mode", KeyLabelMode.SOLFEGE.name)!!) }
+            .getOrDefault(KeyLabelMode.SOLFEGE)
+        instrument = runCatching { SkyInstrument.valueOf(preferences.getString("instrument", SkyInstrument.OFF.name)!!) }
+            .getOrDefault(SkyInstrument.OFF)
+        transpose = preferences.getInt("transpose", 0).coerceIn(0, 11)
+        countdownEnabled = preferences.getBoolean("countdown_enabled", false)
+        showPrelight = preferences.getBoolean("show_prelight", false)
+        difficultyMode = runCatching { DifficultyMode.valueOf(preferences.getString("difficulty_mode", DifficultyMode.FULL.name)!!) }
+            .getOrDefault(DifficultyMode.FULL)
+    }
+
+    private fun saveSettings() {
+        preferences.edit()
+            .putString("visual_mode", visualMode.name)
+            .putString("skin", skin.name)
+            .putString("label_mode", labelMode.name)
+            .putString("instrument", instrument.name)
+            .putInt("transpose", transpose)
+            .putBoolean("countdown_enabled", countdownEnabled)
+            .putBoolean("show_prelight", showPrelight)
+            .putString("difficulty_mode", difficultyMode.name)
+            .apply()
+    }
+
+    private fun applyStyleToViews() {
+        keyView?.setStyle(visualMode, skin, labelMode, showPrelight)
+        scoreView?.setStyle(skin, labelMode)
+        controlView?.setSettingsState(
+            visualMode,
+            skin,
+            labelMode,
+            instrument,
+            transpose,
+            countdownEnabled,
+            difficultyMode,
+            showPrelight
+        )
+        renderCurrentFrame()
+    }
+
+    private fun createWindows(preservePlayback: Boolean) {
         val bounds = screenBounds()
         val screenWidth = bounds.first
         val screenHeight = bounds.second
         val orientationKey = if (screenWidth >= screenHeight) "landscape" else "portrait"
         val compact = resources.configuration.smallestScreenWidthDp < 600
         val initialRect = loadGrid(orientationKey) ?: RectF(0.28f, 0.10f, 0.72f, 0.62f)
-        val savedId = preferences.getString("selected_song_id", null)
+
+        val savedId = currentSongId
+            ?: preferences.getString("selected_song_id", null)
             ?: songs.getOrNull(preferences.getInt("selected_song", 0))?.id
         val currentSong = songs.firstOrNull { it.id == savedId } ?: songs.firstOrNull()
         currentSongId = currentSong?.id
-        engine = PlaybackEngine(currentSong?.events.orEmpty())
+        if (!preservePlayback) {
+            engine = createEngine(currentSong?.events.orEmpty())
+        }
         scoreVisible = preferences.getBoolean("score_visible", true)
 
         val guide = KeyGuideView(this) { mode, dx, dy, finished -> transformKeyGrid(mode, dx, dy, finished) }
         guide.setCalibrationMode(calibrating)
+        guide.setStyle(visualMode, skin, labelMode, showPrelight)
         val keyPadding = dp(KeyGuideView.HANDLE_TOUCH_PADDING_DP)
         val keyLeft = (initialRect.left * screenWidth).toInt()
         val keyTop = (initialRect.top * screenHeight).toInt()
         val keyRight = (initialRect.right * screenWidth).toInt()
         val keyBottom = (initialRect.bottom * screenHeight).toInt()
+        // Keep alpha < 0.8f for Android 12+ untrusted touch pass-through!
         val guideParams = overlayParams(
             keyRight - keyLeft + keyPadding * 2,
             keyBottom - keyTop + keyPadding * 2,
@@ -166,12 +335,12 @@ class OverlayService : Service() {
         val defaultScoreHeight = if (compact) {
             min((screenHeight * 0.22f).toInt(), dp(96)).coerceAtLeast(dp(78))
         } else {
-            min((screenHeight * 0.25f).toInt(), dp(180)).coerceAtLeast(dp(130))
+            min((screenHeight * 0.25f).toInt(), dp(170)).coerceAtLeast(dp(120))
         }
         val defaultScoreWidth = if (compact) {
-            min((screenWidth * 0.46f).toInt(), dp(480)).coerceAtLeast(dp(220))
+            min((screenWidth * 0.48f).toInt(), dp(480)).coerceAtLeast(dp(220))
         } else {
-            min((screenWidth * 0.54f).toInt(), dp(700)).coerceAtLeast(dp(360))
+            min((screenWidth * 0.56f).toInt(), dp(700)).coerceAtLeast(dp(360))
         }
         val scoreWidth = (preferences.getFloat("score_w_$orientationKey", defaultScoreWidth.toFloat() / screenWidth) * screenWidth)
             .toInt().coerceIn(dp(180), screenWidth - dp(16))
@@ -179,15 +348,17 @@ class OverlayService : Service() {
             .toInt().coerceIn(dp(70), screenHeight - dp(16))
         val score = ScoreView(
             this,
-            currentSong?.events.orEmpty(),
+            engine.events,
             onMove = { dx, dy, finished -> moveScore(dx, dy, finished) },
             onResize = { dx, dy, finished -> resizeScore(dx, dy, finished) },
             onClose = { setScoreVisible(false) }
         )
-        score.setSong(currentSong?.events.orEmpty(), currentSong?.title ?: "暂无曲目")
+        score.setSong(engine.events, currentSong?.title ?: "暂无曲目")
         score.setEditing(calibrating)
-        val scoreX = preferences.getFloat("score_x_$orientationKey", 0.28f)
+        score.setStyle(skin, labelMode)
+        val scoreX = preferences.getFloat("score_x_$orientationKey", 0.26f)
         val scoreY = preferences.getFloat("score_y_$orientationKey", 0.72f)
+        // Keep alpha < 0.8f for Android 12+ untrusted touch pass-through!
         val scoreLayout = overlayParams(
             scoreWidth,
             scoreHeight,
@@ -199,25 +370,123 @@ class OverlayService : Service() {
         }
 
         controlLarge = preferences.getBoolean("control_large", false)
-        controlExpanded = true
-        val controlWidth = controlWidth(compact, true)
+        val controlWidth = controlWidth(compact, locked = !calibrating, drawerOpen = controlDrawerOpen, editorExpanded = controlEditorExpanded)
         val control = ControlPanelView(
             this,
             compact = compact,
-            onOpenSongPicker = { openSongPicker() },
-            onTogglePlay = { if (!calibrating && songs.isNotEmpty()) engine.toggle() },
-            onSeek = { if (!calibrating) engine.seekBy(it) },
-            onSeekTo = { if (!calibrating) engine.seekTo(it) },
-            onSpeed = { engine.changeSpeed(it) },
-            onToggleCalibration = { setCalibration(!calibrating) },
-            onToggleScore = { setScoreVisible(!scoreVisible) },
-            onStop = { stopSelf() },
-            onDrag = { dx, dy, finished -> moveControl(dx, dy, finished) },
-            onExpandedChanged = { expanded -> resizeControl(expanded, compact) },
-            onSizeChanged = { toggleControlSize(compact) }
+            cb = ControlPanelCallbacks(
+                onOpenSongPicker = { openSongPicker() },
+                onTogglePlay = {
+                    if (!calibrating && songs.isNotEmpty()) {
+                        engine.toggle()
+                        if (engine.playing || engine.countdownRemainingMs > 0.0) startTicker() else stopTicker()
+                        renderCurrentFrame()
+                    }
+                },
+                onSeek = { delta ->
+                    if (!calibrating) {
+                        engine.seekBy(delta)
+                        renderCurrentFrame()
+                    }
+                },
+                onSeekTo = { target ->
+                    if (!calibrating) {
+                        engine.seekTo(target)
+                        renderCurrentFrame()
+                    }
+                },
+                onSpeed = { delta ->
+                    engine.changeSpeed(delta)
+                    renderCurrentFrame()
+                },
+                onResetSpeed = {
+                    engine.setSpeed(1.0)
+                    renderCurrentFrame()
+                },
+                onSetLoopA = {
+                    engine.setLoopA()
+                    renderCurrentFrame()
+                },
+                onSetLoopB = {
+                    engine.setLoopB()
+                    renderCurrentFrame()
+                },
+                onClearLoop = {
+                    engine.clearLoop()
+                    renderCurrentFrame()
+                },
+                onCycleDifficulty = {
+                    val modes = DifficultyMode.values()
+                    difficultyMode = modes[(modes.indexOf(difficultyMode) + 1) % modes.size]
+                    engine.setDifficultyMode(difficultyMode)
+                    scoreView?.setSong(engine.events, currentSong()?.title ?: "暂无曲目")
+                    saveSettings()
+                    applyStyleToViews()
+                },
+                onCycleVisualMode = {
+                    visualMode = if (visualMode == VisualMode.APPROACH) VisualMode.WATERFALL else VisualMode.APPROACH
+                    saveSettings()
+                    applyStyleToViews()
+                },
+                onCycleInstrument = {
+                    instrument = audioSynth.cycleInstrument(includeOff = true)
+                    saveSettings()
+                    applyStyleToViews()
+                },
+                onCycleTranspose = {
+                    transpose = (transpose + 1) % 12
+                    audioSynth.setTranspose(transpose)
+                    saveSettings()
+                    applyStyleToViews()
+                },
+                onCycleSkin = {
+                    skin = if (skin == OverlaySkin.STARLIGHT) OverlaySkin.DUSK else OverlaySkin.STARLIGHT
+                    saveSettings()
+                    applyStyleToViews()
+                },
+                onCycleLabelMode = {
+                    val modes = KeyLabelMode.values()
+                    labelMode = modes[(modes.indexOf(labelMode) + 1) % modes.size]
+                    saveSettings()
+                    applyStyleToViews()
+                },
+                onToggleCountdown = {
+                    countdownEnabled = !countdownEnabled
+                    engine.countdownEnabled = countdownEnabled
+                    saveSettings()
+                    applyStyleToViews()
+                },
+                onTogglePrelight = {
+                    showPrelight = !showPrelight
+                    saveSettings()
+                    applyStyleToViews()
+                },
+                onToggleCalibration = { setCalibration(!calibrating) },
+                onToggleScore = { setScoreVisible(!scoreVisible) },
+                onStop = { stopSelf() },
+                onDrag = { dx, dy, finished -> moveControl(dx, dy, finished) },
+                onPanelGeometryChanged = { locked, drawerOpen, editorExpanded ->
+                    controlDrawerOpen = drawerOpen
+                    controlEditorExpanded = editorExpanded
+                    resizeControl(compact, locked, drawerOpen, editorExpanded)
+                },
+                onSizeChanged = { toggleControlSize(compact) }
+            )
         )
         control.setSong(currentSong?.title ?: "暂无曲目")
         control.setScoreVisible(scoreVisible)
+        control.setSettingsState(
+            visualMode,
+            skin,
+            labelMode,
+            instrument,
+            transpose,
+            countdownEnabled,
+            difficultyMode,
+            showPrelight
+        )
+        control.setLockedMode(!calibrating, keepDrawerOpen = controlDrawerOpen)
+
         val savedX = preferences.getFloat("control_x_$orientationKey", 1f)
         val savedY = preferences.getFloat("control_y_$orientationKey", 0.03f)
         val controlLayout = overlayParams(
@@ -228,7 +497,7 @@ class OverlayService : Service() {
             x = (if (savedX >= 1f) screenWidth - controlWidth - dp(14) else (savedX * screenWidth).toInt())
                 .coerceIn(0, max(0, screenWidth - controlWidth))
             y = (savedY * screenHeight).toInt()
-                .coerceIn(dp(8), max(dp(8), screenHeight - controlHeight(compact, true)))
+                .coerceIn(dp(8), max(dp(8), screenHeight - dp(80)))
         }
 
         keyView = guide
@@ -254,8 +523,8 @@ class OverlayService : Service() {
 
     private fun setCalibration(enabled: Boolean) {
         calibrating = enabled
-        if (enabled) engine.pause()
-        controlView?.setLockedMode(!enabled)
+        if (enabled) pausePlayback()
+        controlView?.setLockedMode(!enabled, keepDrawerOpen = false)
         keyView?.setCalibrationMode(enabled)
         scoreView?.setEditing(enabled)
         keyParams?.let { params ->
@@ -266,6 +535,7 @@ class OverlayService : Service() {
             params.flags = scoreFlags(enabled)
             if (scoreAttached) try { scoreView?.let { windowManager.updateViewLayout(it, params) } } catch (_: Exception) { }
         }
+        renderCurrentFrame()
         handler.post { bringToolsToFront() }
     }
 
@@ -311,7 +581,7 @@ class OverlayService : Service() {
         val (screenWidth, screenHeight) = screenBounds()
         if (!finished) {
             params.x = (params.x + dx.toInt()).coerceIn(0, max(0, screenWidth - params.width))
-            params.y = (params.y + dy.toInt()).coerceIn(0, max(0, screenHeight - view.height))
+            params.y = (params.y + dy.toInt()).coerceIn(0, max(0, screenHeight - max(view.height, dp(56))))
             try { windowManager.updateViewLayout(view, params) } catch (_: Exception) { }
         } else {
             val orientationKey = if (screenWidth >= screenHeight) "landscape" else "portrait"
@@ -322,32 +592,38 @@ class OverlayService : Service() {
         }
     }
 
-    private fun resizeControl(expanded: Boolean, compact: Boolean) {
-        controlExpanded = expanded
+    private fun resizeControl(compact: Boolean, locked: Boolean, drawerOpen: Boolean, editorExpanded: Boolean) {
         val view = controlView ?: return
         val params = controlParams ?: return
         val (screenWidth, screenHeight) = screenBounds()
-        params.width = controlWidth(compact, expanded).coerceAtMost(screenWidth - dp(8))
-        params.x = params.x.coerceIn(0, max(0, screenWidth - params.width))
-        params.y = params.y.coerceIn(0, max(0, screenHeight - controlHeight(compact, expanded)))
+        val oldRight = params.x + params.width
+        params.width = controlWidth(compact, locked, drawerOpen, editorExpanded).coerceAtMost(screenWidth - dp(8))
+        // Keep right-anchored feel if pill sits on the right half of the screen
+        if (oldRight > screenWidth / 2) {
+            params.x = (oldRight - params.width).coerceIn(0, max(0, screenWidth - params.width))
+        } else {
+            params.x = params.x.coerceIn(0, max(0, screenWidth - params.width))
+        }
+        params.y = params.y.coerceIn(0, max(0, screenHeight - dp(72)))
         try { windowManager.updateViewLayout(view, params) } catch (_: Exception) { }
     }
 
     private fun toggleControlSize(compact: Boolean) {
         controlLarge = !controlLarge
         preferences.edit().putBoolean("control_large", controlLarge).apply()
-        resizeControl(controlExpanded, compact)
+        resizeControl(compact, !calibrating, controlDrawerOpen, controlEditorExpanded)
     }
 
     private fun selectSong(id: String) {
         val song = songs.firstOrNull { it.id == id } ?: return
         currentSongId = id
-        engine.pause()
-        engine = PlaybackEngine(song.events)
-        scoreView?.setSong(song.events, song.title)
+        pausePlayback()
+        engine = createEngine(song.events)
+        scoreView?.setSong(engine.events, song.title)
         controlView?.setSong(song.title)
         preferences.edit().putString("selected_song_id", id).remove("selected_song").apply()
         closeSongPicker()
+        renderCurrentFrame()
     }
 
     private fun reloadSongs() {
@@ -356,13 +632,14 @@ class OverlayService : Service() {
         songs = songRepository.visibleSongs()
         val current = songs.firstOrNull { it.id == currentSongId } ?: songs.firstOrNull()
         if (current?.id != currentSongId) {
-            engine.pause()
-            engine = PlaybackEngine(current?.events.orEmpty())
+            pausePlayback()
+            engine = createEngine(current?.events.orEmpty())
         }
         currentSongId = current?.id
         preferences.edit().putString("selected_song_id", currentSongId).remove("selected_song").apply()
-        scoreView?.setSong(current?.events.orEmpty(), current?.title ?: "暂无曲目")
+        scoreView?.setSong(engine.events, current?.title ?: "暂无曲目")
         controlView?.setSong(current?.title ?: "暂无曲目")
+        renderCurrentFrame()
         if (pickerWasOpen && !managerActive) openSongPicker()
     }
 
@@ -389,14 +666,16 @@ class OverlayService : Service() {
 
     private fun openSongManager(importNow: Boolean = false) {
         closeSongPicker()
-        engine.pause()
+        pausePlayback()
         managerActive = true
         setToolsVisible(false)
         try {
-            startActivity(Intent(this, SongManagerActivity::class.java)
-                .putExtra(SongManagerActivity.EXTRA_FROM_OVERLAY, true)
-                .putExtra(SongManagerActivity.EXTRA_OPEN_IMPORT, importNow)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            startActivity(
+                Intent(this, SongManagerActivity::class.java)
+                    .putExtra(SongManagerActivity.EXTRA_FROM_OVERLAY, true)
+                    .putExtra(SongManagerActivity.EXTRA_OPEN_IMPORT, importNow)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            )
         } catch (_: Exception) {
             managerActive = false
             setToolsVisible(true)
@@ -408,56 +687,58 @@ class OverlayService : Service() {
             closeSongPicker()
             return
         }
+        songs = songRepository.visibleSongs()
         val (screenWidth, screenHeight) = screenBounds()
-        val width = min(dp(340), (screenWidth * 0.72f).toInt()).coerceAtLeast(dp(260))
-        val height = min(dp(480), (screenHeight * 0.78f).toInt()).coerceAtLeast(dp(240))
+        val width = min(dp(360), (screenWidth * 0.78f).toInt()).coerceAtLeast(dp(270))
+        val height = min(dp(490), (screenHeight * 0.80f).toInt()).coerceAtLeast(dp(250))
         val picker = SongPickerView(
             this,
-            songs,
-            currentSongId,
+            songs = songs,
+            selectedId = currentSongId,
+            skin = skin,
             onSelect = { selectSong(it) },
+            onPreview = { song, onDone -> audioSynth.previewSong(song.events, maxMs = 4000L, onFinished = onDone) },
+            onStopPreview = { audioSynth.stopPreview() },
             onImport = { openSongManager(true) },
             onManage = { openSongManager() },
             onClose = { closeSongPicker() }
         )
+        // Omit FLAG_NOT_FOCUSABLE while SongPickerView is open so the search EditText accepts keyboard input cleanly.
         val params = overlayParams(
             width,
             height,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         ).apply {
             x = ((screenWidth - width) / 2).coerceAtLeast(0)
             y = ((screenHeight - height) / 2).coerceAtLeast(0)
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
         }
         songPickerView = picker
         songPickerParams = params
-        try { windowManager.addView(picker, params) } catch (_: Exception) {
+        try {
+            windowManager.addView(picker, params)
+        } catch (_: Exception) {
             songPickerView = null
             songPickerParams = null
         }
     }
 
     private fun closeSongPicker() {
+        audioSynth.stopPreview()
         songPickerView?.let { try { windowManager.removeViewImmediate(it) } catch (_: Exception) { } }
         songPickerView = null
         songPickerParams = null
     }
 
-    private fun controlWidth(compact: Boolean, expanded: Boolean): Int {
+    private fun controlWidth(compact: Boolean, locked: Boolean, drawerOpen: Boolean, editorExpanded: Boolean): Int {
         val widthDp = when {
-            compact && !expanded -> if (controlLarge) 180 else 156
-            compact -> if (controlLarge) 252 else 224
-            !expanded -> if (controlLarge) 200 else 170
+            locked && !drawerOpen -> if (controlLarge) 184 else 160
+            locked && drawerOpen -> if (compact) 256 else 292
+            !editorExpanded -> if (compact) 172 else 196
+            compact -> if (controlLarge) 264 else 236
             else -> if (controlLarge) 320 else 286
         }
         return dp(widthDp)
-    }
-
-    private fun controlHeight(compact: Boolean, expanded: Boolean): Int = when {
-        !expanded -> dp(86)
-        compact -> dp(218)
-        else -> dp(232)
     }
 
     private fun moveScore(dx: Float, dy: Float, finished: Boolean) {
@@ -590,6 +871,7 @@ class OverlayService : Service() {
     }
 
     private fun removeWindows() {
+        controlView?.cleanup()
         listOf(keyView, scoreView, controlView, songPickerView).forEach { view ->
             if (view != null) try { windowManager.removeViewImmediate(view) } catch (_: Exception) { }
         }
@@ -678,8 +960,8 @@ class OverlayService : Service() {
         )
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("练琴悬浮窗运行中")
-            .setContentText("校准后锁定布局，琴键区域即可触摸穿透")
+            .setContentTitle("云间练琴悬浮窗运行中")
+            .setContentText("锁定后点击 ⚙ 可随时调速、设 AB 循环、切音色")
             .setContentIntent(openIntent)
             .addAction(Notification.Action.Builder(null, "停止", stopIntent).build())
             .setOngoing(true)

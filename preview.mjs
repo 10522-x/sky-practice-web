@@ -7,7 +7,7 @@ const publicDir = path.join(base, 'website', 'public');
 const text = fs.readFileSync(path.join(base, 'website/shared/release.ts'), 'utf8');
 const release = Function(`return (${text.replace('export const release =', '').replace(/as const;\s*$/, '')})`)();
 const port = Number(process.env.PORT || 8787);
-const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.jpg':'image/jpeg','.png':'image/png','.svg':'image/svg+xml','.apk':'application/vnd.android.package-archive'};
+const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.mid':'audio/midi','.midi':'audio/midi','.jpg':'image/jpeg','.png':'image/png','.svg':'image/svg+xml','.webp':'image/webp','.webm':'video/webm','.apk':'application/vnd.android.package-archive','.zip':'application/zip'};
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (!['GET','HEAD'].includes(req.method)) { res.writeHead(405); return res.end(); }
@@ -22,6 +22,9 @@ http.createServer((req, res) => {
   if (url.pathname === '/api/download/android') {
     res.writeHead(302, {Location:'/downloads/'+release.fileName}); return res.end();
   }
+  if (url.pathname === '/api/download/windows' && release.windows?.fileName) {
+    res.writeHead(302, {Location:'/downloads/'+release.windows.fileName}); return res.end();
+  }
   let decoded;
   try { decoded = decodeURIComponent(url.pathname); } catch { res.writeHead(400); return res.end(); }
   const target = path.resolve(publicDir, '.'+(decoded === '/' ? '/index.html' : decoded));
@@ -30,7 +33,7 @@ http.createServer((req, res) => {
   let body = fs.readFileSync(target);
   // Local preview labels unavailable production counts without inventing data.
   if (target.endsWith(path.sep+'app.js')) {
-    body = Buffer.from(body.toString().replace('async function loadStats() {',
+    body = Buffer.from(body.toString().replace(/^async function loadStats\(\) \{/m,
       `async function loadStats() { document.querySelector('#download-count').textContent = '未连接'; document.querySelector('#today-count').textContent = '本地预览'; return;`));
   }
   res.writeHead(200, {'Content-Type':types[path.extname(target)] || 'application/octet-stream','Content-Length':body.length});

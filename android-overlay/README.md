@@ -21,22 +21,28 @@ Android 手机和平板上的游戏内练琴提示原型。它在游戏原有的
 - 曲目选择会保存，重新启动后恢复上次曲目
 - 控制窗使用半透明玻璃底色，不调用系统背景模糊，避免部分手机把游戏画面整体模糊
 - 悬浮曲库可打开曲库管理，隐藏和恢复内置曲目，修改或删除导入曲目
-- 从系统文件选择器批量导入 15 键 TXT/JSON 曲谱，导入前可预览并逐首勾选
+- 从系统文件选择器批量导入 15 键 TXT/JSON、`.sky.json` 和 `.sky-pack.json` 曲谱，导入前可预览并逐首勾选
+- 可从浏览器或文件管理器分享打开曲谱，并将用户曲库导出为 `.sky-pack.json` 备份
 
 ## 导入曲谱
 
-在悬浮曲库点“导入”，或在应用首页点“管理曲目”。支持 SkyStudio/SkyAutoPlayer 的 `songNotes` JSON（文件扩展名 `.txt` 或 `.json`），以及本项目的 `events` JSON。后者的每个音符写作 `[开始毫秒, 持续毫秒, 琴键编号...]`，琴键编号为 `0` 到 `14`。导入完全在本机处理，重复或超出 15 键范围的曲谱会提示并跳过。内置曲目“删除”实际为隐藏，可随时恢复；用户导入曲目可删除，管理页面提供撤销。
+在悬浮曲库点“导入”，或在应用首页点“管理曲目”。支持 SkyStudio/SkyAutoPlayer 的 `songNotes` JSON、旧版 `events` JSON，以及统一格式的 `skypractice-song` / `skypractice-pack`。每个事件写作 `[开始毫秒, 持续毫秒, 琴键编号...]`，琴键编号为 `0` 到 `14`。导入完全在本机处理，重复或超出 15 键范围的曲谱会提示并跳过。内置曲目“删除”实际为隐藏，可随时恢复；用户导入曲目可删除，管理页面提供撤销和备份导出。
 
 ## 构建
 
-需要 JDK 17、Android SDK 34 和 Gradle 8.9：
+需要 JDK 17、Android SDK Platform 34、Build Tools 34.0.0 和 Gradle 8.9。推荐从仓库根目录执行：
 
 ```powershell
-$env:JAVA_HOME = "E:\program\skybot\toolchains\jdk-17"
-C:\Users\Admin\.gradle\wrapper\dists\gradle-8.9-bin\90cnw93cvbtalezasaz0blq0a\gradle-8.9\bin\gradle.bat assembleDebug
+powershell -ExecutionPolicy Bypass -File .\build-android.ps1
 ```
 
-调试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。
+如 SDK 不在自动探测路径，可显式传入：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build-android.ps1 -SdkPath D:\Android\Sdk
+```
+
+调试 APK 位于 `android-overlay/app/build/outputs/apk/debug/app-debug.apk`。
 
 ## 验证流程
 
@@ -53,7 +59,7 @@ C:\Users\Admin\.gradle\wrapper\dists\gradle-8.9-bin\90cnw93cvbtalezasaz0blq0a\gr
 
 ## 已知边界
 
-- 尚未接入用户本地 SkyStudio 曲谱导入。
+- 已支持从系统文件选择器和分享菜单导入用户本地 SkyStudio/SkyAutoPlayer `songNotes`、旧版 `events`、`SkyPractice Song Format v1` 曲谱；用户曲库保存时使用 `skypractice-pack`，同时保留旧格式读取兼容。
 - 内置曲谱来源：`https://github.com/StageGuard/SkyAutoPlayerScript/tree/master/shared_sheets`。应用保留原曲名、制谱者和时间/和弦数据，转换为本项目自己的 15 键事件格式。
 - 运行 `node tools/import-stageguard-sheets.mjs` 可从本地参考仓库重新生成 `app/src/main/assets/songs.json`。
 - 高亮是按时间给出的提示，不判断玩家是否按对。
