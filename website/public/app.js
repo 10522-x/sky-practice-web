@@ -956,8 +956,8 @@ async function renderRightDockQr() {
 
   const frame = $("#dock-qr-frame");
   try {
-    const qr = renderQrSvg(payload, { ecc: "L", margin: 2, moduleSize: 4 });
-    frame.innerHTML = qr.svg;
+    const qr = renderQrSvg(payload, { ecc: "L", quietZone: 3, darkColor: "#0c1420", lightColor: "#ffffff", sizePx: 204 });
+    frame.innerHTML = typeof qr === "string" ? qr : (qr?.svg || "");
   } catch {
     frame.innerHTML = '<div class="qr-fallback">曲谱较长，请点「复制码」</div>';
   }
@@ -996,7 +996,7 @@ async function renderStudio() {
   if (song) {
     try {
       const encoded = await encodeSpz(song, { compress: true });
-      app.currentSpzCode = encoded.code;
+      app.currentSpzCode = typeof encoded === "string" ? encoded : (encoded?.code || "");
     } catch {
       app.currentSpzCode = "";
     }
