@@ -100,7 +100,7 @@ powershell -ExecutionPolicy Bypass -File .\windows-overlay\build.ps1 -Test -Smok
 - 日常开发在 `main` 分支或从 `main` 创建的短期功能分支进行。
 - 不要把 `runtime`、`install`、`build`、`website-history.bundle`、Node 依赖和 Android 构建缓存提交到 `main`。
 - `website/public/downloads/` 中的当前发布 APK 必须保留，因为网站静态部署直接发布该目录。
-- 当前已配置 GitHub `origin`：`https://github.com/fanshouheng/sky-practice-web.git`。推送前仍需确认远程分支和提交，禁止强推覆盖远程内容。
+- 当前已配置 GitHub `origin`：`https://github.com/10522-x/sky-practice-web.git`（原交接远端保留为 `origin-legacy`）。推送前仍需确认远程分支和提交，禁止强推覆盖远程内容。
 
 ## 8. 项目文档
 
